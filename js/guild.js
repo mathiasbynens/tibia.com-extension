@@ -49,11 +49,20 @@ if (elGuildInfo) {
 		const elHeader = elTable.querySelector('tr.LabelH');
 		const elMemberBody = elOnlineStatus.closest('tbody') || elTable;
 
-		const months = {
-			Jan: 0, Feb: 1, Mar: 2, Apr: 3,
-			May: 4, Jun: 5, Jul: 6, Aug: 7,
-			Sep: 8, Oct: 9, Nov: 10, Dec: 11
-		};
+		const months = new Map([
+			['Jan', 0],
+			['Feb', 1],
+			['Mar', 2],
+			['Apr', 3],
+			['May', 4],
+			['Jun', 5],
+			['Jul', 6],
+			['Aug', 7],
+			['Sep', 8],
+			['Oct', 9],
+			['Nov', 10],
+			['Dec', 11],
+		]);
 
 		const TIBIA_STATIC = 'https://static.tibia.com/images/global';
 
@@ -62,7 +71,7 @@ if (elGuildInfo) {
 
 			return Date.UTC(
 				Number(parts[2]),
-				months[parts[0]],
+				months.get(parts[0]),
 				Number(parts[1])
 			);
 		};

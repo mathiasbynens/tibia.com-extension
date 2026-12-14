@@ -32,8 +32,8 @@ jobs:
         id: auth
         uses: google-github-actions/auth@v3
         with:
-          workload_identity_provider: ${{ vars.CWS_WIF_PROVIDER }}
-          service_account: ${{ vars.CWS_SERVICE_ACCOUNT }}
+          workload_identity_provider: ${{ secrets.CWS_WIF_PROVIDER }}
+          service_account: ${{ secrets.CWS_SERVICE_ACCOUNT }}
           token_format: access_token
           access_token_scopes: https://www.googleapis.com/auth/chromewebstore
           access_token_lifetime: 1800s
@@ -42,8 +42,8 @@ jobs:
       - name: Upload and publish to Chrome Web Store
         env:
           ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
-          PUBLISHER_ID: ${{ vars.CWS_PUBLISHER_ID }}
-          ITEM_ID: ${{ vars.CWS_ITEM_ID }}
+          PUBLISHER_ID: ${{ secrets.CWS_PUBLISHER_ID }}
+          ITEM_ID: ${{ secrets.CWS_ITEM_ID }}
         run: |
           set -euo pipefail
 

@@ -1,0 +1,83 @@
+name: Publish to Chrome Web Store
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Verify tag matches manifest version
+        run: |
+          TAG_VERSION="${GITHUB_REF_NAME#v}"
+          MANIFEST_VERSION="$(jq -r '.version' manifest.json)"
+          if [[ "$TAG_VERSION" != "$MANIFEST_VERSION" ]]; then
+            echo "Tag version ($TAG_VERSION) does not match manifest.json version ($MANIFEST_VERSION)." >&2
+            exit 1
+          fi
+
+      - name: Build extension package
+        run: npm run zip
+
+      - name: Authenticate to Google Cloud
+        id: auth
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.CWS_WIF_PROVIDER }}
+          service_account: ${{ vars.CWS_SERVICE_ACCOUNT }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/chromewebstore
+          access_token_lifetime: 1800s
+          create_credentials_file: false
+
+      - name: Upload and publish to Chrome Web Store
+        env:
+          ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+          PUBLISHER_ID: ${{ vars.CWS_PUBLISHER_ID }}
+          ITEM_ID: ${{ vars.CWS_ITEM_ID }}
+        run: |
+          set -euo pipefail
+
+          # Upload the extension ZIP package.
+          UPLOAD_RESPONSE="$(curl --fail-with-body -sS -X POST \
+            -H "Authorization: Bearer ${ACCESS_TOKEN}" \
+            -H "Content-Type: application/zip" \
+            --data-binary "@dist.zip" \
+            "https://chromewebstore.googleapis.com/upload/v2/publishers/${PUBLISHER_ID}/items/${ITEM_ID}:upload")"
+          echo "$UPLOAD_RESPONSE"
+
+          UPLOAD_STATE="$(echo "$UPLOAD_RESPONSE" | jq -r '.uploadState')"
+
+          # Wait for asynchronous upload processing if needed.
+          ATTEMPTS=0
+          while [[ "$UPLOAD_STATE" == "IN_PROGRESS" && "$ATTEMPTS" -lt 30 ]]; do
+            sleep 5
+            ATTEMPTS=$((ATTEMPTS + 1))
+            STATUS_RESPONSE="$(curl --fail-with-body -sS \
+              -H "Authorization: Bearer ${ACCESS_TOKEN}" \
+              "https://chromewebstore.googleapis.com/v2/publishers/${PUBLISHER_ID}/items/${ITEM_ID}:fetchStatus")"
+            echo "$STATUS_RESPONSE"
+            UPLOAD_STATE="$(echo "$STATUS_RESPONSE" | jq -r '.lastAsyncUploadState')"
+          done
+
+          if [[ "$UPLOAD_STATE" != "SUCCEEDED" ]]; then
+            echo "Upload failed with state: ${UPLOAD_STATE}" >&2
+            exit 1
+          fi
+
+          # Submit the uploaded package for review and automatic publishing.
+          PUBLISH_RESPONSE="$(curl --fail-with-body -sS -X POST \
+            -H "Authorization: Bearer ${ACCESS_TOKEN}" \
+            -H "Content-Type: application/json" \
+            -d '{"publishType":"DEFAULT_PUBLISH"}' \
+            "https://chromewebstore.googleapis.com/v2/publishers/${PUBLISHER_ID}/items/${ITEM_ID}:publish")"
+          echo "$PUBLISH_RESPONSE"
